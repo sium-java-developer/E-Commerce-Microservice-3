@@ -1,0 +1,85 @@
+version: "3"
+
+services:
+
+  zookeeper-v7:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper-container-v7-new
+    ports:
+      - '2186:2181'
+    networks:
+      - microservice-net-v7
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka-v7:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka-container-v7-new
+    ports:
+      - '9095:9092'
+    networks:
+      - microservice-net-v7
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-container-v7-new:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-container-v7-new:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper-v7
+
+  postgres-v7:
+    image: "postgres:15.3-alpine3.18"
+    container_name: postgres-container-v7-new
+    volumes:
+      - product-data-v7-new:/var/lib/postgresql/data
+    ports:
+      - 5441:5432
+    environment:
+      - POSTGRES_DB=productdb
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    networks:
+      - microservice-net-v7
+
+  backend-v7:
+    build:
+      context: .
+      dockerfile: server.Dockerfile
+    image: ecom/product-server
+    container_name: backend-container-v7-new
+    ports:
+      - "8096:8081"
+    depends_on:
+      - "postgres-v7"
+      - "kafka-v7"
+    environment:
+      - DB_SERVER=postgres-container-v7-new:5432
+      - POSTGRES_DB=productdb
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - spring.kafka.bootstrap-servers=kafka-container-v7-new:9092
+    networks:
+      - microservice-net-v7
+
+  frontend-v7:
+    build:
+      context: .
+      dockerfile: web.Dockerfile
+    image: ecom/product-web
+    container_name: frontend-container-v7-new
+    depends_on:
+      - "backend-v7"
+      - "kafka-v7"
+    ports:
+      - "8097:8080"
+    environment:
+      - spring.kafka.bootstrap-servers=kafka-container-v7-new:9092
+    networks:
+      - microservice-net-v7
+
+volumes:
+  product-data-v7-new:
+
+networks:
+  microservice-net-v7:
